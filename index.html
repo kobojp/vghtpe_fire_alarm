@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PDF 閱讀器 - 支援標註與分享</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="config.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- 頂部工具欄 -->
+        <div class="toolbar">
+            <div class="toolbar-left">
+                <select id="pdfSelector" class="pdf-selector">
+                    <option value="">請選擇 PDF</option>
+                </select>
+                <input type="file" id="fileUpload" accept=".pdf" style="display: none;">
+                <button id="uploadBtn" class="btn upload-btn">📁 上傳 PDF</button>
+                <button id="prevPage" class="btn">上一頁</button>
+                <span class="page-info">
+                    <input type="number" id="currentPage" value="1" min="1" class="page-input">
+                    / <span id="totalPages">0</span>
+                </span>
+                <button id="nextPage" class="btn">下一頁</button>
+            </div>
+            
+            <div class="toolbar-center">
+                <button id="rotateLeft" class="btn">⟲ 左轉</button>
+                <span id="rotationLevel" class="rotation-level">270°</span>
+                <button id="zoomOut" class="btn">縮小</button>
+                <span id="zoomLevel" class="zoom-level">100%</span>
+                <button id="zoomIn" class="btn">放大</button>
+                <button id="fitWidth" class="btn">適合寬度</button>
+                <button id="resetZoom" class="btn">100%</button>
+                <button id="rotateRight" class="btn">⟳ 右轉</button>
+            </div>
+            
+            <div class="toolbar-right">
+                <button id="highlightBtn" class="btn highlight-btn">🖍️ 螢光筆</button>
+                <div id="highlightStatus" class="highlight-status hidden">
+                    <span class="status-icon">🖍️</span>
+                    <span class="status-text">螢光筆模式</span>
+                    <span class="status-hint">拖曳選取區域或按 ESC 退出</span>
+                </div>
+                <button id="clearHighlights" class="btn">清除標註</button>
+                <button id="saveAnnotations" class="btn save-btn">💾 儲存</button>
+                <button id="showSidebarBtn" class="btn">📋 標註列表</button>
+                <button id="shareBtn" class="btn share-btn">🔗 分享</button>
+            </div>
+        </div>
+
+        <!-- PDF 顯示區域 -->
+        <div class="pdf-container">
+            <div class="pdf-viewer" id="pdfViewer">
+                <canvas id="pdfCanvas"></canvas>
+                <div id="highlightLayer" class="highlight-layer"></div>
+                <!-- 初始提示訊息 -->
+                <div id="initialMessage" class="initial-message">
+                    <div class="message-content">
+                        <h3>歡迎使用 PDF 閱讀器</h3>
+                        <p>請選擇要載入的 PDF 檔案</p>
+                        <div class="load-options">
+                            <p style="color: #3498db; font-size: 14px; margin-bottom: 15px;">
+                                💡 <strong>使用方式：</strong><br>
+                                1. 點擊左上角「請選擇 PDF」下拉選單<br>
+                                2. 選擇「PDF 01」載入預設檔案<br>
+                                3. 或點擊「上傳其他 PDF」選擇本地檔案
+                            </p>
+                            <button id="loadDefaultBtn" class="btn upload-btn">📄 快速載入 PDF 01</button>
+                            <button id="uploadBtn2" class="btn upload-btn">📁 上傳其他 PDF</button>
+                        </div>
+                        <div class="features">
+                            <h4>功能特色：</h4>
+                            <ul>
+                                <li>🖍️ 螢光筆標註</li>
+                                <li>🔄 頁面旋轉</li>
+                                <li>🔍 縮放檢視</li>
+                                <li>📱 拖曳平移</li>
+                                <li>💾 標註儲存</li>
+                                <li>🔗 分享功能</li>
+                            </ul>
+                        </div>
+                        <div style="margin-top: 20px; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+                            <p style="font-size: 12px; color: #666;">
+                                <strong>使用建議：</strong><br>
+                                • <strong>下拉選單</strong>：選擇「PDF 01」載入預設檔案<br>
+                                • <strong>檔案上傳</strong>：支援任何 PDF 檔案，無需伺服器<br>
+                                • <strong>標註功能</strong>：可儲存到本地，重新整理不遺失<br>
+                                • <strong>快速按鈕</strong>：點擊「快速載入 PDF 01」直接載入
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 側邊欄 -->
+        <div class="sidebar" id="sidebar">
+            <div class="sidebar-header">
+                <h3>標註列表</h3>
+                <button id="closeSidebar" class="close-btn">×</button>
+            </div>
+            <div class="annotations-list" id="annotationsList">
+                <!-- 標註項目將在這裡動態生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 分享對話框 -->
+    <div id="shareModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>分享 PDF</h3>
+                <button id="closeModal" class="close-btn">×</button>
+            </div>
+            <div class="modal-body">
+                <p>複製以下連結來分享您的標註：</p>
+                <div class="share-link-container">
+                    <input type="text" id="shareLink" readonly class="share-link">
+                    <button id="copyLink" class="btn">複製</button>
+                </div>
+                <div class="share-options">
+                    <label>
+                        <input type="checkbox" id="includeAnnotations" checked>
+                        包含標註
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 載入指示器 -->
+    <div id="loadingIndicator" class="loading">
+        <div class="spinner"></div>
+        <p>載入中...</p>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

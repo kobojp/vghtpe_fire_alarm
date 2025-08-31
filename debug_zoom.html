@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PDF 縮放測試 - 除錯工具</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 5px;
+        }
+        .info-panel {
+            background: #e9ecef;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            font-family: monospace;
+            font-size: 12px;
+            white-space: pre-wrap;
+        }
+        .canvas-container {
+            border: 2px solid #ddd;
+            margin: 20px 0;
+            overflow: auto;
+            max-height: 400px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+        .zoom-display {
+            font-size: 18px;
+            font-weight: bold;
+            color: #007bff;
+            margin: 10px 0;
+        }
+        .error {
+            color: #dc3545;
+            background: #f8d7da;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .success {
+            color: #155724;
+            background: #d4edda;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>PDF 縮放測試 - 除錯工具</h1>
+        <p>此工具用於測試不同縮放級別下的 Canvas 尺寸和渲染性能</p>
+        
+        <div class="controls">
+            <h3>縮放控制</h3>
+            <button id="zoomInBtn">放大 (+0.1)</button>
+            <button id="zoomOutBtn">縮小 (-0.1)</button>
+            <button id="resetBtn">重置 (100%)</button>
+            <button id="testBtn">測試特定縮放</button>
+            <div class="zoom-display" id="zoomDisplay">縮放: 100%</div>
+        </div>
+        
+        <div class="info-panel" id="infoPanel">
+            等待載入 PDF...
+        </div>
+        
+        <div class="canvas-container" id="canvasContainer">
+            <canvas id="pdfCanvas"></canvas>
+        </div>
+        
+        <div id="statusPanel"></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        // 設置 PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        
+        const canvas = document.getElementById('pdfCanvas');
+        const ctx = canvas.getContext('2d');
+        const infoPanel = document.getElementById('infoPanel');
+        const statusPanel = document.getElementById('statusPanel');
+        const zoomDisplay = document.getElementById('zoomDisplay');
+        
+        let pdfDoc = null;
+        let currentPage = 1;
+        let scale = 1.0;
+        let totalPages = 0;
+        
+        function updateInfo() {
+            const devicePixelRatio = window.devicePixelRatio || 1;
+            const backingStoreRatio = ctx.webkitBackingStorePixelRatio ||
+                                      ctx.mozBackingStorePixelRatio ||
+                                      ctx.msBackingStorePixelRatio ||
+                                      ctx.oBackingStorePixelRatio ||
+                                      ctx.backingStorePixelRatio || 1;
+            const pixelRatio = devicePixelRatio / backingStoreRatio;
+            
+            const info = {
+                '縮放比例': scale,
+                '縮放百分比': Math.round(scale * 100) + '%',
+                '設備像素比': devicePixelRatio,
+                'Canvas 像素比': pixelRatio,
+                'Canvas 實際寬度': canvas.width,
+                'Canvas 實際高度': canvas.height,
+                'Canvas CSS 寬度': canvas.style.width,
+                'Canvas CSS 高度': canvas.style.height,
+                'Canvas 記憶體使用量 (MB)': Math.round((canvas.width * canvas.height * 4) / (1024 * 1024) * 100) / 100,
+                '瀏覽器記憶體限制': navigator.deviceMemory ? navigator.deviceMemory + 'GB' : '未知',
+                '硬體並行度': navigator.hardwareConcurrency || '未知',
+                '用戶代理': navigator.userAgent.substring(0, 100) + '...'
+            };
+            
+            infoPanel.textContent = Object.entries(info)
+                .map(([key, value]) => `${key}: ${value}`)
+                .join('\n');
+        }
+        
+        function showStatus(message, type = 'info') {
+            const div = document.createElement('div');
+            div.className = type;
+            div.textContent = message;
+            statusPanel.appendChild(div);
+            
+            // 限制狀態訊息數量
+            while (statusPanel.children.length > 5) {
+                statusPanel.removeChild(statusPanel.firstChild);
+            }
+        }
+        
+        function renderPage(num) {
+            if (!pdfDoc) return;
+            
+            showStatus(`開始渲染頁面 ${num}，縮放: ${Math.round(scale * 100)}%`);
+            
+            const startTime = performance.now();
+            
+            pdfDoc.getPage(num).then(function(page) {
+                const devicePixelRatio = window.devicePixelRatio || 1;
+                const backingStoreRatio = ctx.webkitBackingStorePixelRatio ||
+                                          ctx.mozBackingStorePixelRatio ||
+                                          ctx.msBackingStorePixelRatio ||
+                                          ctx.oBackingStorePixelRatio ||
+                                          ctx.oBackingStorePixelRatio || 1;
+                const pixelRatio = devicePixelRatio / backingStoreRatio;
+                
+                const viewport = page.getViewport({ scale: scale, rotation: 0 });
+                
+                // 設置 canvas 的實際尺寸（考慮像素比）
+                canvas.width = viewport.width * pixelRatio;
+                canvas.height = viewport.height * pixelRatio;
+                
+                // 設置 canvas 的 CSS 尺寸
+                canvas.style.width = viewport.width + 'px';
+                canvas.style.height = viewport.height + 'px';
+                
+                // 重置 canvas 上下文以避免累積變換
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                
+                // 縮放 canvas 上下文以匹配像素比
+                ctx.scale(pixelRatio, pixelRatio);
+                
+                const renderContext = {
+                    canvasContext: ctx,
+                    viewport: viewport
+                };
+                
+                page.render(renderContext).promise.then(function() {
+                    const endTime = performance.now();
+                    const renderTime = endTime - startTime;
+                    
+                    showStatus(`渲染完成！耗時: ${Math.round(renderTime)}ms`, 'success');
+                    updateInfo();
+                    zoomDisplay.textContent = `縮放: ${Math.round(scale * 100)}%`;
+                    
+                    // 檢查是否可能超出記憶體限制
+                    const memoryUsage = (canvas.width * canvas.height * 4) / (1024 * 1024);
+                    if (memoryUsage > 50) {
+                        showStatus(`警告：Canvas 記憶體使用量 ${Math.round(memoryUsage)}MB 可能過高`, 'error');
+                    }
+                    
+                }).catch(function(error) {
+                    showStatus(`渲染錯誤: ${error.message}`, 'error');
+                    console.error('渲染錯誤:', error);
+                });
+            }).catch(function(error) {
+                showStatus(`獲取頁面錯誤: ${error.message}`, 'error');
+                console.error('獲取頁面錯誤:', error);
+            });
+        }
+        
+        function loadPDF() {
+            showStatus('開始載入 PDF...');
+            const url = 'pdf/長青樓1F.pdf';
+            
+            pdfjsLib.getDocument(url).promise.then(function(pdfDoc_) {
+                pdfDoc = pdfDoc_;
+                totalPages = pdfDoc.numPages;
+                currentPage = 1;
+                
+                showStatus(`PDF 載入成功，共 ${totalPages} 頁`, 'success');
+                renderPage(currentPage);
+                
+            }).catch(function(error) {
+                showStatus(`PDF 載入錯誤: ${error.message}`, 'error');
+                console.error('PDF 載入錯誤:', error);
+            });
+        }
+        
+        // 事件監聽器
+        document.getElementById('zoomInBtn').addEventListener('click', function() {
+            if (pdfDoc) {
+                scale = Math.min(scale + 0.1, 5.0); // 允許更高的縮放
+                renderPage(currentPage);
+            }
+        });
+        
+        document.getElementById('zoomOutBtn').addEventListener('click', function() {
+            if (pdfDoc) {
+                scale = Math.max(scale - 0.1, 0.1);
+                renderPage(currentPage);
+            }
+        });
+        
+        document.getElementById('resetBtn').addEventListener('click', function() {
+            if (pdfDoc) {
+                scale = 1.0;
+                renderPage(currentPage);
+            }
+        });
+        
+        document.getElementById('testBtn').addEventListener('click', function() {
+            if (pdfDoc) {
+                // 測試 271% 縮放
+                scale = 2.71;
+                renderPage(currentPage);
+            }
+        });
+        
+        // 初始化
+        updateInfo();
+        loadPDF();
+        
+        // 定期更新資訊
+        setInterval(updateInfo, 2000);
+    </script>
+</body>
+</html> 

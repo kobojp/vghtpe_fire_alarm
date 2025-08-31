@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>路徑調試</title>
+    <script src="config.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .debug { margin: 20px 0; padding: 15px; border: 1px solid #ccc; }
+        .btn { background: #3498db; color: white; border: none; padding: 10px 20px; cursor: pointer; }
+        .result { margin-top: 10px; padding: 10px; background: #f8f9fa; font-family: monospace; }
+    </style>
+</head>
+<body>
+    <h1>🔍 路徑調試</h1>
+    
+    <div class="debug">
+        <h3>路徑測試</h3>
+        <button class="btn" onclick="testPaths()">測試路徑</button>
+        <div id="result" class="result"></div>
+    </div>
+
+    <script>
+        function testPaths() {
+            const results = [];
+            
+            // 測試 getPDFUrl 函數
+            results.push('=== getPDFUrl 測試 ===');
+            results.push(`getPDFUrl('CC.pdf') = ${getPDFUrl('CC.pdf')}`);
+            results.push(`getPDFUrl('pdf01.pdf') = ${getPDFUrl('pdf01.pdf')}`);
+            
+            // 測試檔案名稱處理
+            results.push('\n=== 檔案名稱處理測試 ===');
+            const testCases = [
+                'CC.pdf',
+                './pdf/CC.pdf',
+                'pdf/CC.pdf',
+                'CC.pdf/',
+                './CC.pdf'
+            ];
+            
+            testCases.forEach(testCase => {
+                const cleanName = testCase.split('/').pop();
+                const url = getPDFUrl(cleanName);
+                results.push(`${testCase} -> ${cleanName} -> ${url}`);
+            });
+            
+            // 測試配置
+            results.push('\n=== 配置測試 ===');
+            results.push(`CONFIG.PDF_FOLDER.PATH = ${CONFIG.PDF_FOLDER.PATH}`);
+            results.push(`CONFIG.PDF_FOLDER.FULL_PATH = ${CONFIG.PDF_FOLDER.FULL_PATH}`);
+            
+            document.getElementById('result').innerHTML = results.join('<br>');
+        }
+
+        // 頁面載入完成
+        window.addEventListener('DOMContentLoaded', function() {
+            console.log('路徑調試已準備就緒');
+            testPaths();
+        });
+    </script>
+</body>
+</html> 

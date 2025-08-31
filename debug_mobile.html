@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>手機PDF除錯頁面</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            background: #f0f0f0;
+            padding: 20px;
+        }
+        
+        .debug-info {
+            background: white;
+            padding: 15px;
+            margin-bottom: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .debug-info h3 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+        
+        .debug-info p {
+            margin: 5px 0;
+            font-size: 14px;
+        }
+        
+        .test-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .btn {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 6px;
+            background: #3498db;
+            color: white;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+        }
+        
+        .btn:hover {
+            background: #2980b9;
+        }
+        
+        .btn.success {
+            background: #27ae60;
+        }
+        
+        .btn.error {
+            background: #e74c3c;
+        }
+        
+        .pdf-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-top: 20px;
+        }
+        
+        #pdfCanvas {
+            border: 2px solid #ddd;
+            max-width: 100%;
+            height: auto;
+            image-rendering: -webkit-optimize-contrast;
+            image-rendering: crisp-edges;
+            image-rendering: pixelated;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+        
+        .loading.show {
+            display: block;
+        }
+        
+        .error {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        
+        .success {
+            color: #27ae60;
+            font-weight: bold;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+    <div class="debug-info">
+        <h3>📱 手機PDF除錯資訊</h3>
+        <p><strong>設備像素比:</strong> <span id="devicePixelRatio">載入中...</span></p>
+        <p><strong>螢幕解析度:</strong> <span id="screenResolution">載入中...</span></p>
+        <p><strong>視窗大小:</strong> <span id="windowSize">載入中...</span></p>
+        <p><strong>用戶代理:</strong> <span id="userAgent">載入中...</span></p>
+        <p><strong>PDF.js 狀態:</strong> <span id="pdfjsStatus">載入中...</span></p>
+        <p><strong>Canvas 支援:</strong> <span id="canvasSupport">載入中...</span></p>
+    </div>
+    
+    <div class="test-buttons">
+        <button class="btn" onclick="testPDFjs()">🔍 測試 PDF.js 載入</button>
+        <button class="btn" onclick="testCanvas()">🎨 測試 Canvas 支援</button>
+        <button class="btn" onclick="testPDFLoading()">📄 測試 PDF 載入</button>
+        <button class="btn" onclick="testPDFRendering()">🖼️ 測試 PDF 渲染</button>
+        <button class="btn" onclick="clearResults()">🗑️ 清除結果</button>
+    </div>
+    
+    <div id="results" class="debug-info">
+        <h3>📊 測試結果</h3>
+        <div id="testResults">點擊上方按鈕開始測試...</div>
+    </div>
+    
+    <div class="pdf-container">
+        <h3>📄 PDF 渲染測試</h3>
+        <div id="loading" class="loading">載入中...</div>
+        <canvas id="pdfCanvas"></canvas>
+    </div>
+    
+    <script>
+        // 初始化除錯資訊
+        function initDebugInfo() {
+            document.getElementById('devicePixelRatio').textContent = window.devicePixelRatio || 1;
+            document.getElementById('screenResolution').textContent = `${screen.width}x${screen.height}`;
+            document.getElementById('windowSize').textContent = `${window.innerWidth}x${window.innerHeight}`;
+            document.getElementById('userAgent').textContent = navigator.userAgent;
+            
+            // 檢查 PDF.js
+            if (typeof window['pdfjs-dist/build/pdf'] !== 'undefined') {
+                document.getElementById('pdfjsStatus').textContent = '✅ 已載入';
+                document.getElementById('pdfjsStatus').className = 'success';
+            } else {
+                document.getElementById('pdfjsStatus').textContent = '❌ 未載入';
+                document.getElementById('pdfjsStatus').className = 'error';
+            }
+            
+            // 檢查 Canvas
+            const canvas = document.getElementById('pdfCanvas');
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                document.getElementById('canvasSupport').textContent = '✅ 支援 2D 渲染';
+                document.getElementById('canvasSupport').className = 'success';
+            } else {
+                document.getElementById('canvasSupport').textContent = '❌ 不支援 2D 渲染';
+                document.getElementById('canvasSupport').className = 'error';
+            }
+        }
+        
+        function addResult(message, type = 'info') {
+            const results = document.getElementById('testResults');
+            const div = document.createElement('div');
+            div.style.margin = '10px 0';
+            div.style.padding = '10px';
+            div.style.borderRadius = '5px';
+            div.style.backgroundColor = type === 'error' ? '#ffe6e6' : type === 'success' ? '#e6ffe6' : '#f0f0f0';
+            div.style.color = type === 'error' ? '#e74c3c' : type === 'success' ? '#27ae60' : '#333';
+            div.innerHTML = `[${new Date().toLocaleTimeString()}] ${message}`;
+            results.appendChild(div);
+        }
+        
+        function testPDFjs() {
+            addResult('🔍 開始測試 PDF.js...');
+            
+            const pdfjsLib = window['pdfjs-dist/build/pdf'];
+            if (typeof pdfjsLib === 'undefined') {
+                addResult('❌ PDF.js 未載入', 'error');
+                return;
+            }
+            
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            addResult('✅ PDF.js 已正確載入', 'success');
+            addResult(`📊 Worker 來源: ${pdfjsLib.GlobalWorkerOptions.workerSrc}`, 'info');
+        }
+        
+        function testCanvas() {
+            addResult('🎨 開始測試 Canvas...');
+            
+            const canvas = document.getElementById('pdfCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            if (!ctx) {
+                addResult('❌ Canvas 2D 上下文不支援', 'error');
+                return;
+            }
+            
+            // 測試基本繪圖
+            canvas.width = 100;
+            canvas.height = 100;
+            ctx.fillStyle = '#3498db';
+            ctx.fillRect(0, 0, 100, 100);
+            ctx.fillStyle = 'white';
+            ctx.font = '20px Arial';
+            ctx.fillText('OK', 30, 55);
+            
+            addResult('✅ Canvas 2D 渲染正常', 'success');
+            addResult(`📊 Canvas 尺寸: ${canvas.width}x${canvas.height}`, 'info');
+            
+            // 測試設備像素比
+            const devicePixelRatio = window.devicePixelRatio || 1;
+            const backingStoreRatio = ctx.webkitBackingStorePixelRatio || 1;
+            const pixelRatio = devicePixelRatio / backingStoreRatio;
+            
+            addResult(`📊 設備像素比: ${devicePixelRatio}`, 'info');
+            addResult(`📊 像素比: ${pixelRatio}`, 'info');
+        }
+        
+        function testPDFLoading() {
+            addResult('📄 開始測試 PDF 載入...');
+            
+            const pdfjsLib = window['pdfjs-dist/build/pdf'];
+            if (typeof pdfjsLib === 'undefined') {
+                addResult('❌ PDF.js 未載入', 'error');
+                return;
+            }
+            
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            
+            const url = 'pdf/長青樓1F.pdf';
+            addResult(`📄 嘗試載入: ${url}`, 'info');
+            
+            // 先檢查檔案是否存在
+            fetch(url, { method: 'HEAD' })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    addResult('✅ PDF 檔案存在', 'success');
+                    return pdfjsLib.getDocument(url).promise;
+                })
+                .then(pdfDoc => {
+                    addResult(`✅ PDF 載入成功，頁數: ${pdfDoc.numPages}`, 'success');
+                })
+                .catch(error => {
+                    addResult(`❌ PDF 載入失敗: ${error.message}`, 'error');
+                });
+        }
+        
+        function testPDFRendering() {
+            addResult('🖼️ 開始測試 PDF 渲染...');
+            
+            const pdfjsLib = window['pdfjs-dist/build/pdf'];
+            if (typeof pdfjsLib === 'undefined') {
+                addResult('❌ PDF.js 未載入', 'error');
+                return;
+            }
+            
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            
+            const canvas = document.getElementById('pdfCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            if (!ctx) {
+                addResult('❌ Canvas 不支援', 'error');
+                return;
+            }
+            
+            const url = 'pdf/長青樓1F.pdf';
+            addResult(`🖼️ 開始渲染 PDF: ${url}`, 'info');
+            
+            document.getElementById('loading').classList.add('show');
+            
+            pdfjsLib.getDocument(url).promise
+                .then(pdfDoc => {
+                    addResult(`✅ PDF 載入成功，開始渲染第一頁`, 'success');
+                    return pdfDoc.getPage(1);
+                })
+                .then(page => {
+                    addResult('✅ 頁面獲取成功，開始渲染', 'success');
+                    
+                    // 獲取設備像素比
+                    const devicePixelRatio = window.devicePixelRatio || 1;
+                    const backingStoreRatio = ctx.webkitBackingStorePixelRatio || 1;
+                    const pixelRatio = devicePixelRatio / backingStoreRatio;
+                    
+                    addResult(`📊 像素比設定: ${pixelRatio}`, 'info');
+                    
+                    const viewport = page.getViewport({ scale: 1.0, rotation: 0 });
+                    
+                    // 設置 canvas 尺寸
+                    canvas.width = viewport.width * pixelRatio;
+                    canvas.height = viewport.height * pixelRatio;
+                    canvas.style.width = viewport.width + 'px';
+                    canvas.style.height = viewport.height + 'px';
+                    
+                    addResult(`📊 Canvas 尺寸: ${canvas.width}x${canvas.height}`, 'info');
+                    addResult(`📊 顯示尺寸: ${canvas.style.width}x${canvas.style.height}`, 'info');
+                    
+                    // 縮放上下文
+                    ctx.scale(pixelRatio, pixelRatio);
+                    
+                    const renderContext = {
+                        canvasContext: ctx,
+                        viewport: viewport
+                    };
+                    
+                    return page.render(renderContext).promise;
+                })
+                .then(() => {
+                    addResult('✅ PDF 渲染完成', 'success');
+                    document.getElementById('loading').classList.remove('show');
+                })
+                .catch(error => {
+                    addResult(`❌ PDF 渲染失敗: ${error.message}`, 'error');
+                    document.getElementById('loading').classList.remove('show');
+                });
+        }
+        
+        function clearResults() {
+            document.getElementById('testResults').innerHTML = '點擊上方按鈕開始測試...';
+        }
+        
+        // 初始化
+        window.addEventListener('load', initDebugInfo);
+        window.addEventListener('resize', initDebugInfo);
+    </script>
+</body>
+</html> 

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>強制重新整理測試</title>
+    <script src="config.js?v=1"></script>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .test { margin: 20px 0; padding: 15px; border: 1px solid #ccc; }
+        .btn { background: #3498db; color: white; border: none; padding: 10px 20px; cursor: pointer; }
+        .result { margin-top: 10px; padding: 10px; background: #f8f9fa; font-family: monospace; }
+    </style>
+</head>
+<body>
+    <h1>🔄 強制重新整理測試</h1>
+    
+    <div class="test">
+        <h3>路徑測試</h3>
+        <button class="btn" onclick="testPaths()">測試路徑</button>
+        <div id="result" class="result"></div>
+    </div>
+
+    <div class="test">
+        <h3>直接載入測試</h3>
+        <button class="btn" onclick="testDirectLoad()">測試直接載入</button>
+        <div id="loadResult" class="result"></div>
+    </div>
+
+    <script>
+        function testPaths() {
+            const results = [];
+            
+            // 測試 getPDFUrl 函數
+            results.push('=== getPDFUrl 測試 ===');
+            results.push(`getPDFUrl('CC.pdf') = ${getPDFUrl('CC.pdf')}`);
+            results.push(`getPDFUrl('pdf01.pdf') = ${getPDFUrl('pdf01.pdf')}`);
+            
+            // 測試完整 URL 構建
+            results.push('\n=== 完整 URL 測試 ===');
+            results.push(`location.origin = ${location.origin}`);
+            results.push(`location.origin + getPDFUrl('CC.pdf') = ${location.origin + getPDFUrl('CC.pdf')}`);
+            
+            // 測試相對路徑
+            results.push('\n=== 相對路徑測試 ===');
+            results.push(`window.location.href = ${window.location.href}`);
+            results.push(`window.location.pathname = ${window.location.pathname}`);
+            
+            document.getElementById('result').innerHTML = results.join('<br>');
+        }
+
+        async function testDirectLoad() {
+            const results = [];
+            
+            // 測試不同的路徑格式
+            const testPaths = [
+                './pdf/CC.pdf',
+                '/pdf/CC.pdf',
+                'pdf/CC.pdf',
+                'CC.pdf'
+            ];
+            
+            for (let i = 0; i < testPaths.length; i++) {
+                const path = testPaths[i];
+                try {
+                    const response = await fetch(path, { method: 'HEAD' });
+                    results.push(`${path}: ${response.status} ${response.ok ? 'OK' : 'FAIL'}`);
+                } catch (error) {
+                    results.push(`${path}: ERROR - ${error.message}`);
+                }
+            }
+            
+            document.getElementById('loadResult').innerHTML = results.join('<br>');
+        }
+
+        // 頁面載入完成
+        window.addEventListener('DOMContentLoaded', function() {
+            console.log('強制重新整理測試已準備就緒');
+            testPaths();
+        });
+    </script>
+</body>
+</html> 

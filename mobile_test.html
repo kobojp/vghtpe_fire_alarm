@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>手機PDF測試頁面</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+        
+        .container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 0 30px rgba(0,0,0,0.1);
+        }
+        
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            background: linear-gradient(90deg, #2c3e50, #34495e);
+            color: white;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            background: #3498db;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s ease;
+            font-weight: 500;
+        }
+        
+        .btn:hover {
+            background: #2980b9;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        
+        .pdf-container {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+            background: #f8f9fa;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+        
+        .pdf-viewer {
+            position: relative;
+            background: white;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        #pdfCanvas {
+            display: block;
+            image-rendering: -webkit-optimize-contrast;
+            image-rendering: crisp-edges;
+            image-rendering: pixelated;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        
+        .loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+        }
+        
+        .loading.hidden {
+            display: none;
+        }
+        
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* 手機優化 */
+        @media (max-width: 768px) {
+            .toolbar {
+                flex-direction: column;
+                gap: 15px;
+            }
+            
+            .btn {
+                min-height: 44px;
+                min-width: 44px;
+                font-size: 16px;
+                touch-action: manipulation;
+            }
+            
+            .pdf-container {
+                -webkit-overflow-scrolling: touch;
+                overscroll-behavior: contain;
+                touch-action: pan-x pan-y;
+            }
+            
+            #pdfCanvas {
+                image-rendering: -webkit-optimize-contrast;
+                image-rendering: crisp-edges;
+                image-rendering: pixelated;
+                touch-action: manipulation;
+                -webkit-tap-highlight-color: transparent;
+            }
+            
+            .toolbar {
+                position: sticky;
+                top: 0;
+                z-index: 1000;
+                touch-action: manipulation;
+            }
+        }
+        
+        /* 防止手機瀏覽器自動縮放 */
+        @media screen and (max-width: 768px) {
+            body {
+                -webkit-text-size-adjust: 100%;
+                -ms-text-size-adjust: 100%;
+            }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <div class="toolbar">
+            <div class="toolbar-left">
+                <button id="loadBtn" class="btn">載入測試PDF</button>
+                <button id="zoomInBtn" class="btn">放大</button>
+                <button id="zoomOutBtn" class="btn">縮小</button>
+                <button id="resetBtn" class="btn">重置</button>
+            </div>
+            <div class="toolbar-center">
+                <span id="zoomLevel">100%</span>
+                <span id="deviceInfo"></span>
+            </div>
+        </div>
+        
+        <div class="pdf-container" id="pdfContainer">
+            <div class="pdf-viewer" id="pdfViewer">
+                <canvas id="pdfCanvas"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <div id="loadingIndicator" class="loading">
+        <div class="spinner"></div>
+        <p>載入中...</p>
+    </div>
+    
+    <script>
+        // PDF.js 設定
+        const pdfjsLib = window['pdfjs-dist/build/pdf'];
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        
+        const canvas = document.getElementById('pdfCanvas');
+        const ctx = canvas.getContext('2d');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const zoomLevelSpan = document.getElementById('zoomLevel');
+        const deviceInfoSpan = document.getElementById('deviceInfo');
+        
+        let pdfDoc = null;
+        let currentPage = 1;
+        let scale = 1.0;
+        
+        // 顯示設備信息
+        function showDeviceInfo() {
+            const info = [
+                `DPR: ${window.devicePixelRatio || 1}`,
+                `Screen: ${screen.width}x${screen.height}`,
+                `Viewport: ${window.innerWidth}x${window.innerHeight}`,
+                `User Agent: ${navigator.userAgent.includes('Mobile') ? 'Mobile' : 'Desktop'}`
+            ];
+            deviceInfoSpan.textContent = info.join(' | ');
+        }
+        
+        function showLoading(show) {
+            loadingIndicator.classList.toggle('hidden', !show);
+        }
+        
+        function renderPage(num) {
+            showLoading(true);
+            console.log('開始渲染頁面:', num);
+            
+            pdfDoc.getPage(num).then(function(page) {
+                console.log('頁面獲取成功，開始渲染...');
+                
+                // 獲取設備像素比，確保在高解析度螢幕上清晰顯示
+                const devicePixelRatio = window.devicePixelRatio || 1;
+                const backingStoreRatio = ctx.webkitBackingStorePixelRatio ||
+                                          ctx.mozBackingStorePixelRatio ||
+                                          ctx.msBackingStorePixelRatio ||
+                                          ctx.oBackingStorePixelRatio ||
+                                          ctx.backingStorePixelRatio || 1;
+                const pixelRatio = devicePixelRatio / backingStoreRatio;
+                
+                console.log('像素比設定:', { devicePixelRatio, backingStoreRatio, pixelRatio });
+                
+                const viewport = page.getViewport({ scale: scale, rotation: 0 });
+                
+                // 檢查 Canvas 尺寸是否過大（可能導致記憶體問題）
+                const maxCanvasSize = 16384; // 大多數瀏覽器的最大 Canvas 尺寸
+                const canvasWidth = viewport.width * pixelRatio;
+                const canvasHeight = viewport.height * pixelRatio;
+                
+                if (canvasWidth > maxCanvasSize || canvasHeight > maxCanvasSize) {
+                    console.warn(`Canvas 尺寸過大: ${canvasWidth}x${canvasHeight}，可能導致渲染問題`);
+                    alert(`縮放比例過高 (${Math.round(scale * 100)}%)，可能導致顯示問題。請嘗試降低縮放比例。`);
+                    return;
+                }
+                
+                // 檢查記憶體使用量
+                const memoryUsageMB = (canvasWidth * canvasHeight * 4) / (1024 * 1024);
+                if (memoryUsageMB > 100) {
+                    console.warn(`Canvas 記憶體使用量過高: ${Math.round(memoryUsageMB)}MB`);
+                }
+                
+                // 設置 canvas 的實際尺寸（考慮像素比）
+                canvas.width = canvasWidth;
+                canvas.height = canvasHeight;
+                
+                // 設置 canvas 的 CSS 尺寸
+                canvas.style.width = viewport.width + 'px';
+                canvas.style.height = viewport.height + 'px';
+                
+                // 同步 pdf-viewer 寬高
+                const pdfViewer = document.getElementById('pdfViewer');
+                pdfViewer.style.width = viewport.width + 'px';
+                pdfViewer.style.height = viewport.height + 'px';
+                
+                console.log('Canvas 尺寸設定:', { 
+                    width: canvas.width, 
+                    height: canvas.height, 
+                    styleWidth: canvas.style.width, 
+                    styleHeight: canvas.style.height 
+                });
+                
+                // 重置 canvas 上下文以避免累積變換
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                
+                // 縮放 canvas 上下文以匹配像素比
+                ctx.scale(pixelRatio, pixelRatio);
+                
+                const renderContext = {
+                    canvasContext: ctx,
+                    viewport: viewport
+                };
+                
+                console.log('開始渲染到 Canvas...');
+                page.render(renderContext).promise.then(function() {
+                    console.log('頁面渲染完成');
+                    showLoading(false);
+                    zoomLevelSpan.textContent = Math.round(scale * 100) + '%';
+                }).catch(function(error) {
+                    console.error('頁面渲染錯誤:', error);
+                    alert(`渲染失敗: ${error.message}\n\n請嘗試降低縮放比例或重新載入頁面。`);
+                    showLoading(false);
+                });
+            }).catch(function(error) {
+                console.error('獲取頁面錯誤:', error);
+                alert('無法獲取頁面: ' + error.message);
+                showLoading(false);
+            });
+        }
+        
+        function loadPDF() {
+            showLoading(true);
+            const url = 'pdf/長青樓1F.pdf';
+            
+            console.log('開始載入 PDF:', url);
+            
+            // 檢查 PDF.js 是否正確載入
+            if (typeof pdfjsLib === 'undefined') {
+                console.error('PDF.js 未正確載入');
+                alert('PDF.js 載入失敗，請檢查網路連接');
+                showLoading(false);
+                return;
+            }
+            
+            // 檢查檔案是否存在
+            fetch(url, { method: 'HEAD' })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    console.log('PDF 檔案存在，開始載入...');
+                    return pdfjsLib.getDocument(url).promise;
+                })
+                .then(function(pdfDoc_) {
+                    console.log('PDF 載入成功，頁數:', pdfDoc_.numPages);
+                    pdfDoc = pdfDoc_;
+                    currentPage = 1;
+                    renderPage(currentPage);
+                    showLoading(false);
+                })
+                .catch(function(error) {
+                    console.error('PDF 載入錯誤:', error);
+                    alert('無法載入 PDF: ' + error.message + '\n\n請檢查：\n1. 網路連接\n2. PDF 檔案是否存在\n3. 瀏覽器是否支援 PDF.js');
+                    showLoading(false);
+                });
+        }
+        
+        // 事件監聽器
+        document.getElementById('loadBtn').addEventListener('click', loadPDF);
+        
+        document.getElementById('zoomInBtn').addEventListener('click', function() {
+            if (pdfDoc) {
+                // 在移動設備上使用更保守的縮放限制
+                const maxScale = /Mobile|Android|iPhone|iPad/.test(navigator.userAgent) ? 2.5 : 3.0;
+                scale = Math.min(maxScale, scale + 0.2);
+                renderPage(currentPage);
+            }
+        });
+        
+        document.getElementById('zoomOutBtn').addEventListener('click', function() {
+            if (pdfDoc) {
+                scale = Math.max(0.3, scale - 0.2);
+                renderPage(currentPage);
+            }
+        });
+        
+        document.getElementById('resetBtn').addEventListener('click', function() {
+            if (pdfDoc) {
+                scale = 1.0;
+                renderPage(currentPage);
+            }
+        });
+        
+        // 手機觸控縮放
+        let initialDistance = 0;
+        let initialScale = 1;
+        let isPinching = false;
+        
+        const pdfContainer = document.getElementById('pdfContainer');
+        
+        pdfContainer.addEventListener('touchstart', function(e) {
+            if (!pdfDoc) return;
+            
+            if (e.touches.length === 2) {
+                isPinching = true;
+                initialDistance = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                initialScale = scale;
+                e.preventDefault();
+            }
+        });
+        
+        pdfContainer.addEventListener('touchmove', function(e) {
+            if (!pdfDoc || !isPinching) return;
+            
+            if (e.touches.length === 2) {
+                const currentDistance = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                
+                const scaleFactor = currentDistance / initialDistance;
+                // 在移動設備上使用更保守的縮放限制
+                const maxScale = /Mobile|Android|iPhone|iPad/.test(navigator.userAgent) ? 2.5 : 3.0;
+                const newScale = Math.max(0.3, Math.min(maxScale, initialScale * scaleFactor));
+                
+                if (newScale !== scale) {
+                    scale = newScale;
+                    renderPage(currentPage);
+                }
+                
+                e.preventDefault();
+            }
+        });
+        
+        pdfContainer.addEventListener('touchend', function(e) {
+            if (e.touches.length < 2) {
+                isPinching = false;
+            }
+        });
+        
+        // 防止手機瀏覽器自動縮放
+        document.addEventListener('gesturestart', function(e) {
+            e.preventDefault();
+        });
+        
+        document.addEventListener('gesturechange', function(e) {
+            e.preventDefault();
+        });
+        
+        document.addEventListener('gestureend', function(e) {
+            e.preventDefault();
+        });
+        
+        // 初始化
+        showDeviceInfo();
+        window.addEventListener('resize', showDeviceInfo);
+        
+        // 檢查 PDF.js 載入狀態
+        console.log('PDF.js 載入狀態:', {
+            pdfjsLib: typeof pdfjsLib,
+            workerSrc: pdfjsLib?.GlobalWorkerOptions?.workerSrc,
+            userAgent: navigator.userAgent
+        });
+        
+        // 檢查 Canvas 支援
+        console.log('Canvas 支援:', {
+            canvas: canvas,
+            context: ctx,
+            contextType: ctx ? '2d' : 'unsupported'
+        });
+    </script>
+</body>
+</html> 

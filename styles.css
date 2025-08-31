@@ -1,0 +1,909 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    color: #333;
+}
+
+.container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    max-width: 1400px;
+    margin: 0 auto;
+    background: white;
+    box-shadow: 0 0 30px rgba(0,0,0,0.1);
+}
+
+/* 工具欄樣式 */
+.toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 20px;
+    background: linear-gradient(90deg, #2c3e50, #34495e);
+    color: white;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.toolbar-left, .toolbar-center, .toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.btn {
+    padding: 8px 16px;
+    border: none;
+    border-radius: 6px;
+    background: #3498db;
+    color: white;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.3s ease;
+    font-weight: 500;
+}
+
+.btn:hover {
+    background: #2980b9;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+}
+
+.btn:active {
+    transform: translateY(0);
+}
+
+.highlight-btn {
+    background: #f39c12;
+}
+
+.highlight-btn:hover {
+    background: #e67e22;
+}
+
+.highlight-btn.active {
+    background: #e74c3c;
+    box-shadow: 0 0 10px rgba(231, 76, 60, 0.5);
+}
+
+/* 螢光筆狀態提示 */
+.highlight-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: linear-gradient(135deg, #f39c12, #e67e22);
+    color: white;
+    padding: 8px 15px;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: 500;
+    box-shadow: 0 2px 8px rgba(243, 156, 18, 0.3);
+    animation: highlight-pulse 2s ease-in-out infinite;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+}
+
+.highlight-status.hidden {
+    display: none;
+}
+
+.highlight-status .status-icon {
+    font-size: 16px;
+    animation: highlight-icon-bounce 1s ease-in-out infinite;
+}
+
+.highlight-status .status-text {
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.highlight-status .status-hint {
+    font-size: 12px;
+    opacity: 0.9;
+    white-space: nowrap;
+}
+
+@keyframes highlight-pulse {
+    0%, 100% {
+        box-shadow: 0 2px 8px rgba(243, 156, 18, 0.3);
+        transform: scale(1);
+    }
+    50% {
+        box-shadow: 0 4px 15px rgba(243, 156, 18, 0.5);
+        transform: scale(1.02);
+    }
+}
+
+@keyframes highlight-icon-bounce {
+    0%, 100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-2px);
+    }
+}
+
+.save-btn {
+    background: #27ae60;
+}
+
+.save-btn:hover {
+    background: #229954;
+}
+
+.share-btn {
+    background: #9b59b6;
+}
+
+.share-btn:hover {
+    background: #8e44ad;
+}
+
+.upload-btn {
+    background: #16a085;
+}
+
+.upload-btn:hover {
+    background: #138d75;
+}
+
+.pdf-selector {
+    padding: 8px 12px;
+    border: 1px solid #bdc3c7;
+    border-radius: 6px;
+    background: white;
+    color: #333;
+    font-size: 14px;
+}
+
+.page-info {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #ecf0f1;
+    font-weight: 500;
+}
+
+.page-input {
+    width: 60px;
+    padding: 4px 8px;
+    border: 1px solid #bdc3c7;
+    border-radius: 4px;
+    text-align: center;
+    font-size: 14px;
+}
+
+.zoom-level {
+    min-width: 50px;
+    text-align: center;
+    font-weight: 600;
+    color: #ecf0f1;
+}
+
+.rotation-level {
+    min-width: 40px;
+    text-align: center;
+    font-weight: 600;
+    color: #ecf0f1;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+}
+
+/* PDF 容器樣式 */
+.pdf-container {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 20px;
+    background: #f8f9fa;
+    overflow: auto;
+    position: relative;
+    /* 確保滾動條始終顯示 */
+    overflow-x: scroll;
+    overflow-y: scroll;
+}
+
+.pdf-viewer {
+    position: relative;
+    background: white;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+#pdfCanvas {
+    display: block;
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+    image-rendering: pixelated;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* 初始提示訊息 */
+.initial-message {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(255, 255, 255, 0.95);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 5;
+}
+
+.message-content {
+    text-align: center;
+    max-width: 500px;
+    padding: 40px;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+}
+
+.message-content h3 {
+    color: #2c3e50;
+    margin-bottom: 20px;
+    font-size: 24px;
+}
+
+.message-content p {
+    color: #7f8c8d;
+    margin-bottom: 20px;
+    font-size: 16px;
+}
+
+.load-options {
+    margin: 30px 0;
+}
+
+.load-options p {
+    margin: 15px 0;
+    color: #95a5a6;
+}
+
+.features {
+    text-align: left;
+    margin-top: 30px;
+}
+
+.features h4 {
+    color: #2c3e50;
+    margin-bottom: 15px;
+    text-align: center;
+}
+
+.features ul {
+    list-style: none;
+    padding: 0;
+}
+
+.features li {
+    padding: 8px 0;
+    color: #34495e;
+    font-size: 14px;
+}
+
+.initial-message.hidden {
+    display: none;
+}
+
+.loading-spinner {
+    width: 40px;
+    height: 40px;
+    border: 4px solid #f3f3f3;
+    border-top: 4px solid #3498db;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin: 20px auto;
+}
+
+/* 螢光筆圖層 */
+.highlight-layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: auto;
+    z-index: 10;
+}
+
+.highlight {
+    position: absolute;
+    background: rgba(255, 255, 0, 0.3);
+    border: 2px solid rgba(255, 255, 0, 0.6);
+    border-radius: 3px;
+    cursor: pointer;
+    pointer-events: auto;
+    transition: all 0.2s ease;
+}
+
+.highlight:hover {
+    background: rgba(255, 255, 0, 0.5);
+    transform: scale(1.02);
+}
+
+.highlight.selected {
+    border-color: #e74c3c;
+    background: rgba(255, 255, 0, 0.4);
+}
+
+/* 動態選取預覽框樣式 */
+.selection-preview {
+    position: absolute !important;
+    border: 2px dashed #3498db !important;
+    background: rgba(52, 152, 219, 0.2) !important;
+    pointer-events: none !important;
+    z-index: 1000 !important;
+    border-radius: 3px !important;
+    animation: selection-pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes selection-pulse {
+    0% {
+        border-color: #3498db;
+        background: rgba(52, 152, 219, 0.2);
+    }
+    100% {
+        border-color: #2980b9;
+        background: rgba(41, 128, 185, 0.3);
+    }
+}
+
+/* 側邊欄樣式 */
+.sidebar {
+    position: fixed;
+    right: -350px;
+    top: 0;
+    width: 350px;
+    height: 100vh;
+    background: white;
+    box-shadow: -5px 0 15px rgba(0,0,0,0.1);
+    transition: right 0.3s ease;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+}
+
+.sidebar.open {
+    right: 0;
+}
+
+.sidebar-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    background: #34495e;
+    color: white;
+}
+
+.sidebar-header h3 {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.close-btn {
+    background: none;
+    border: none;
+    color: white;
+    font-size: 24px;
+    cursor: pointer;
+    padding: 5px;
+    border-radius: 4px;
+    transition: background 0.2s ease;
+}
+
+.close-btn:hover {
+    background: rgba(255,255,255,0.1);
+}
+
+.annotations-list {
+    flex: 1;
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.annotation-item {
+    padding: 15px;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    background: #f9f9f9;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.annotation-item:hover {
+    background: #f0f0f0;
+    transform: translateX(5px);
+}
+
+.annotation-item.active {
+    border-color: #3498db;
+    background: #e3f2fd;
+}
+
+.annotation-text {
+    font-size: 14px;
+    color: #555;
+    margin-bottom: 8px;
+    line-height: 1.4;
+}
+
+.annotation-meta {
+    font-size: 12px;
+    color: #888;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.delete-annotation {
+    background: #e74c3c;
+    color: white;
+    border: none;
+    padding: 4px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+}
+
+.delete-annotation:hover {
+    background: #c0392b;
+}
+
+/* 模態框樣式 */
+.modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.5);
+    z-index: 2000;
+    justify-content: center;
+    align-items: center;
+}
+
+.modal.show {
+    display: flex;
+}
+
+.modal-content {
+    background: white;
+    border-radius: 12px;
+    width: 90%;
+    max-width: 500px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    overflow: hidden;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    background: #34495e;
+    color: white;
+}
+
+.modal-header h3 {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.modal-body {
+    padding: 20px;
+}
+
+.share-link-container {
+    display: flex;
+    gap: 10px;
+    margin: 15px 0;
+}
+
+.share-link {
+    flex: 1;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-family: monospace;
+    font-size: 14px;
+    background: #f8f9fa;
+}
+
+.share-options {
+    margin-top: 15px;
+}
+
+.share-options label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+/* 載入指示器 */
+.loading {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(255,255,255,0.9);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 3000;
+}
+
+.loading.hidden {
+    display: none;
+}
+
+.spinner {
+    width: 50px;
+    height: 50px;
+    border: 4px solid #f3f3f3;
+    border-top: 4px solid #3498db;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* 響應式設計 */
+@media (max-width: 768px) {
+    .toolbar {
+        flex-direction: column;
+        gap: 15px;
+    }
+    
+    .toolbar-left, .toolbar-center, .toolbar-right {
+        justify-content: center;
+        flex-wrap: wrap;
+    }
+    
+    .sidebar {
+        width: 100%;
+        right: -100%;
+    }
+    
+    .pdf-container {
+        padding: 10px;
+    }
+    
+    /* 手機優化：改善PDF顯示清晰度 */
+    #pdfCanvas {
+        image-rendering: -webkit-optimize-contrast;
+        image-rendering: crisp-edges;
+        image-rendering: pixelated;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        /* 防止手機瀏覽器自動縮放 */
+        touch-action: manipulation;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        -khtml-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+        user-select: none;
+    }
+    
+    /* 手機上的PDF容器優化 */
+    .pdf-container {
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+    }
+    
+    /* 手機上的工具欄按鈕優化 */
+    .btn {
+        min-height: 44px;
+        min-width: 44px;
+        font-size: 16px;
+        touch-action: manipulation;
+    }
+    
+    /* 手機上的PDF容器進一步優化 */
+    .pdf-container {
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
+        /* 防止手機瀏覽器自動縮放 */
+        touch-action: pan-x pan-y;
+    }
+    
+    /* 手機上的Canvas進一步優化 */
+    #pdfCanvas {
+        /* 確保高解析度渲染 */
+        image-rendering: -webkit-optimize-contrast;
+        image-rendering: crisp-edges;
+        image-rendering: pixelated;
+        /* 防止手機瀏覽器自動縮放 */
+        touch-action: manipulation;
+        /* 改善觸控響應 */
+        -webkit-tap-highlight-color: transparent;
+    }
+    
+    /* 手機上的工具欄進一步優化 */
+    .toolbar {
+        /* 確保工具欄在手機上穩定顯示 */
+        position: sticky;
+        top: 0;
+        z-index: 1000;
+        /* 防止手機瀏覽器自動縮放 */
+        touch-action: manipulation;
+    }
+}
+
+/* 滾動條美化 */
+::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+}
+
+::-webkit-scrollbar-track {
+    background: #e9ecef;
+    border-radius: 6px;
+    border: 1px solid #dee2e6;
+}
+
+::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, #6c757d, #495057);
+    border-radius: 6px;
+    border: 1px solid #adb5bd;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,0.1);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #495057, #343a40);
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.2);
+}
+
+::-webkit-scrollbar-thumb:active {
+    background: linear-gradient(180deg, #343a40, #212529);
+}
+
+/* PDF 容器專用滾動條樣式 */
+.pdf-container::-webkit-scrollbar {
+    width: 14px;
+    height: 14px;
+}
+
+.pdf-container::-webkit-scrollbar-track {
+    background: #f8f9fa;
+    border-radius: 7px;
+    border: 2px solid #e9ecef;
+}
+
+.pdf-container::-webkit-scrollbar-thumb {
+    background: linear-gradient(45deg, #3498db, #2980b9);
+    border-radius: 7px;
+    border: 2px solid #f8f9fa;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.pdf-container::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(45deg, #2980b9, #1f5f8b);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+}
+
+.pdf-container::-webkit-scrollbar-corner {
+    background: #f8f9fa;
+    border: 2px solid #e9ecef;
+}
+
+/* 非 Webkit 瀏覽器的滾動條樣式 (Firefox) */
+.pdf-container {
+    scrollbar-width: auto;
+    scrollbar-color: #3498db #f8f9fa;
+}
+
+/* 確保 PDF 內容可以滾動 */
+.pdf-viewer {
+    min-width: fit-content;
+    min-height: fit-content;
+}
+
+/* 滾動條提示樣式 */
+.scroll-hint {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    background: rgba(52, 152, 219, 0.9);
+    color: white;
+    padding: 8px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    z-index: 1000;
+    animation: fadeInOut 3s ease-in-out;
+    pointer-events: none;
+}
+
+@keyframes fadeInOut {
+    0%, 100% { opacity: 0; }
+    20%, 80% { opacity: 1; }
+}
+
+/* 選擇文字時的樣式 */
+.pdf-viewer.highlight-mode {
+    cursor: crosshair;
+}
+
+/* 標註列表樣式 */
+.annotation-item {
+    background: white;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    padding: 12px;
+    transition: all 0.3s ease;
+    cursor: pointer;
+}
+
+.annotation-item:hover {
+    border-color: #3498db;
+    box-shadow: 0 2px 8px rgba(52, 152, 219, 0.1);
+    transform: translateY(-1px);
+}
+
+.annotation-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 8px;
+}
+
+.annotation-text {
+    font-weight: 600;
+    color: #2c3e50;
+    flex: 1;
+    margin-right: 10px;
+    word-wrap: break-word;
+    line-height: 1.4;
+}
+
+.annotation-actions {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.annotation-actions button {
+    background: none;
+    border: none;
+    padding: 4px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background-color 0.2s ease;
+}
+
+.annotation-actions button:hover {
+    background-color: #f8f9fa;
+}
+
+.edit-btn:hover {
+    background-color: #fff3cd;
+}
+
+.delete-btn:hover {
+    background-color: #f8d7da;
+}
+
+.goto-btn:hover {
+    background-color: #d1ecf1;
+}
+
+.annotation-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #6c757d;
+}
+
+.page-info {
+    font-weight: 500;
+    color: #495057;
+}
+
+.time-info {
+    font-style: italic;
+}
+
+.empty-message {
+    text-align: center;
+    padding: 40px 20px;
+    color: #6c757d;
+}
+
+/* 標註閃爍動畫 */
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+    50% {
+        opacity: 0.7;
+        transform: scale(1.05);
+        box-shadow: 0 0 20px rgba(255, 255, 0, 0.8);
+    }
+}
+
+.text-selection {
+    background: rgba(255, 255, 0, 0.3);
+    position: absolute;
+    pointer-events: none;
+    border: 1px dashed #f39c12;
+}
+
+/* 成功提示 */
+.success-message {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: #27ae60;
+    color: white;
+    padding: 15px 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    z-index: 4000;
+    animation: slideIn 0.3s ease;
+}
+
+/* 錯誤提示 */
+.error-message {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: #e74c3c;
+    color: white;
+    padding: 15px 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    z-index: 4000;
+    animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+.fade-out {
+    animation: fadeOut 0.3s ease forwards;
+}
+
+@keyframes fadeOut {
+    to {
+        opacity: 0;
+        transform: translateX(100%);
+    }
+}
